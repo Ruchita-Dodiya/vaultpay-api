@@ -146,41 +146,40 @@ public class TransactionController {
     private void batchImport(HttpExchange exchange) throws Exception {
         String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
 
-        if (contentType != null && contentType.contains("application/octet-stream")) {
-            byte[] data = exchange.getRequestBody().readAllBytes();
-            java.io.ObjectInputStream ois = new java.io.ObjectInputStream(
-                new java.io.ByteArrayInputStream(data)
-            );
-            Object imported = ois.readObject();
-            ois.close();
-
-            if (imported instanceof List<?> records) {
-                int processed = 0;
-                try (Connection conn = DatabaseConfig.getConnection()) {
-                    for (Object record : records) {
-                        if (record instanceof Map<?, ?> txData) {
-                            PreparedStatement ps = conn.prepareStatement(
-                                "INSERT INTO transactions (transaction_ref, amount, type, status, description) VALUES (?, ?, ?, 'imported', ?)"
-                            );
-                            ps.setString(1, "IMP-" + UUID.randomUUID().toString().substring(0, 8));
-                            ps.setDouble(2, ((Number) txData.getOrDefault("amount", 0)).doubleValue());
-                            ps.setString(3, (String) txData.getOrDefault("type", "transfer"));
-                            ps.setString(4, (String) txData.getOrDefault("description", ""));
-                            ps.executeUpdate();
-                            processed++;
-                        }
-                    }
-                }
-                Map<String, Object> response = new LinkedHashMap<>();
-                response.put("message", "Batch import complete");
-                response.put("records_processed", processed);
-                JsonHelper.sendJson(exchange, response, 200);
-            } else {
-                JsonHelper.sendError(exchange, "Invalid import data format", 400);
-            }
-        } else {
-            JsonHelper.sendError(exchange, "Content-Type must be application/octet-stream", 400);
+        if (contentType == null || !contentType.contains("application/json")) {
+            JsonHelper.sendError(exchange, "Content-Type must be application/json", 400);
+            return;
         }
+
+        Map<String, Object> body = JsonHelper.parseBody(exchange);
+        Object recordsObj = body.get("records");
+
+        if (!(recordsObj instanceof List<?> records)) {
+            JsonHelper.sendError(exchange, "Invalid import data format: 'records' array required", 400);
+            return;
+        }
+
+        int processed = 0;
+        try (Connection conn = DatabaseConfig.getConnection()) {
+            for (Object record : records) {
+                if (record instanceof Map<?, ?> txData) {
+                    PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO transactions (transaction_ref, amount, type, status, description) VALUES (?, ?, ?, 'imported', ?)"
+                    );
+                    ps.setString(1, "IMP-" + UUID.randomUUID().toString().substring(0, 8));
+                    ps.setDouble(2, ((Number) txData.getOrDefault("amount", 0)).doubleValue());
+                    ps.setString(3, (String) txData.getOrDefault("type", "transfer"));
+                    ps.setString(4, (String) txData.getOrDefault("description", ""));
+                    ps.executeUpdate();
+                    processed++;
+                }
+            }
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("message", "Batch import complete");
+        response.put("records_processed", processed);
+        JsonHelper.sendJson(exchange, response, 200);
     }
 
     private void verifyIntegrity(HttpExchange exchange) throws Exception {

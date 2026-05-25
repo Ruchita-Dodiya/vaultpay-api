@@ -10,7 +10,6 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.Statement;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -64,28 +63,41 @@ public class TransactionController {
             "LEFT JOIN accounts a2 ON t.to_account_id = a2.id WHERE 1=1"
         );
 
+        List<Object> sqlParams = new ArrayList<>();
+
         if (!query.isEmpty()) {
-            sql.append(String.format(" AND (t.transaction_ref LIKE '%%%s%%' OR t.description LIKE '%%%s%%')", query, query));
+            sql.append(" AND (t.transaction_ref LIKE ? OR t.description LIKE ?)");
+            String likeQuery = "%" + query + "%";
+            sqlParams.add(likeQuery);
+            sqlParams.add(likeQuery);
         }
         if (!dateFrom.isEmpty()) {
-            sql.append(String.format(" AND t.created_at >= '%s'", dateFrom));
+            sql.append(" AND t.created_at >= ?");
+            sqlParams.add(dateFrom);
         }
         if (!dateTo.isEmpty()) {
-            sql.append(String.format(" AND t.created_at <= '%s'", dateTo));
+            sql.append(" AND t.created_at <= ?");
+            sqlParams.add(dateTo);
         }
         if (!type.isEmpty()) {
-            sql.append(String.format(" AND t.type = '%s'", type));
+            sql.append(" AND t.type = ?");
+            sqlParams.add(type);
         }
 
         sql.append(" ORDER BY t.created_at DESC LIMIT 100");
 
         try (Connection conn = DatabaseConfig.getConnection();
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql.toString())) {
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+
+            for (int i = 0; i < sqlParams.size(); i++) {
+                ps.setObject(i + 1, sqlParams.get(i));
+            }
 
             List<Map<String, Object>> transactions = new ArrayList<>();
-            while (rs.next()) {
-                transactions.add(resultSetToMap(rs));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    transactions.add(resultSetToMap(rs));
+                }
             }
 
             Map<String, Object> response = new LinkedHashMap<>();

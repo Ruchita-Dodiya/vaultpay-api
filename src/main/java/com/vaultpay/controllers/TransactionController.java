@@ -200,8 +200,8 @@ public class TransactionController {
             String data = rs.getString("transaction_ref") + rs.getDouble("amount") +
                           rs.getString("type") + rs.getString("created_at");
 
-            MessageDigest md = MessageDigest.getInstance("MD5");
-            byte[] digest = md.digest(data.getBytes());
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             StringBuilder computed = new StringBuilder();
             for (byte b : digest) computed.append(String.format("%02x", b));
 

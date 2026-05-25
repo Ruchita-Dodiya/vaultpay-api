@@ -136,10 +136,16 @@ public class StatementController {
                 fw.write(htmlContent);
             }
 
-            String outputFile = uploadDir + "/" + accountNumber + "_" + periodStart + "_" + periodEnd + ".pdf";
+            String safeAccount = accountNumber.replaceAll("[^A-Za-z0-9_\\-]", "_");
+            String safePeriodStart = periodStart.replaceAll("[^0-9\\-]", "");
+            String safePeriodEnd = periodEnd.replaceAll("[^0-9\\-]", "");
+            String outputFile = uploadDir + "/" + safeAccount + "_" + safePeriodStart + "_" + safePeriodEnd + ".pdf";
 
-            String cmd = pdfTool + " --quiet " + tmpHtml.getAbsolutePath() + " " + outputFile;
-            Process process = Runtime.getRuntime().exec(new String[]{"/bin/sh", "-c", cmd});
+            ProcessBuilder pb = new ProcessBuilder(
+                pdfTool, "--quiet", tmpHtml.getAbsolutePath(), outputFile
+            );
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
             int exitCode = process.waitFor();
             tmpHtml.delete();
 
